@@ -8,6 +8,9 @@ import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
 
+# ==========================================
+# 1. 인증키(API Key) 설정
+# ==========================================
 dotenv.load_dotenv()
 
 
@@ -27,6 +30,20 @@ GEMINI_KEY_DEFAULT = (
     or get_secret_or_env("GEMINI_API_KEY")
     or ""
 )
+
+# ==========================================
+# 2. 폰트(Font) 설정
+# ==========================================
+FONT_FAMILY = "'Pretendard', -apple-system, BlinkMacSystemFont, 'Nanum Gothic', sans-serif"
+FONT_CSS = f"""
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+<style>
+  html, body, [class*="css"], button, input, select, textarea {{
+    font-family: {FONT_FAMILY};
+  }}
+</style>
+"""
+
 MAIN_CATEGORIES = ["한식", "양식", "중식", "일식"]
 
 CATEGORY_SVGS = {
@@ -109,6 +126,11 @@ MENU_INNER_GRAPHICS = {
     "가라아게": ('#FFEDD5', '<circle cx="24" cy="31" r="6.5" fill="#F59E0B" stroke="#1E293B" stroke-width="2.3"/><circle cx="39" cy="30" r="6.5" fill="#D97706" stroke="#1E293B" stroke-width="2.3"/>'),
 }
 
+DEFAULT_CUSTOM_GRAPHIC = (
+    '#EEF2FF',
+    '<circle cx="32" cy="32" r="14" fill="#6366F1" stroke="#1E293B" stroke-width="2.4"/><circle cx="32" cy="32" r="5" fill="#FACC15"/>',
+)
+
 MENU_TYPE_SVGS = {
     name: wrap_svg(bg, body, 38)
     for name, (bg, body) in MENU_INNER_GRAPHICS.items()
@@ -126,6 +148,14 @@ SUBMENU_CATALOG = {
         "일식": ["초밥", "회", "덮밥", "돈카츠", "라멘", "우동", "소바", "규카츠", "텐동", "가라아게"],
     }.items()
 }
+
+
+def get_menu_svg(menu_name: str, size: int = 38) -> str:
+    if menu_name in MENU_INNER_GRAPHICS:
+        bg, body = MENU_INNER_GRAPHICS[menu_name]
+        return wrap_svg(bg, body, size)
+    bg, body = DEFAULT_CUSTOM_GRAPHIC
+    return wrap_svg(bg, body, size)
 
 
 def build_wheel_svg(items, highlight_idx=None):
@@ -171,9 +201,7 @@ def build_wheel_svg(items, highlight_idx=None):
         iy = cy + icon_dist * math.sin(mid_rad)
         rot_upright = mid_deg + 90.0
 
-        bg_c, inner_body = MENU_INNER_GRAPHICS.get(
-            item["name"], ("#FFFFFF", '<circle cx="32" cy="32" r="14" fill="#FACC15"/>')
-        )
+        bg_c, inner_body = MENU_INNER_GRAPHICS.get(item["name"], DEFAULT_CUSTOM_GRAPHIC)
         label = item["name"]
         if len(label) > 6:
             label = label[:5] + "…"
@@ -236,7 +264,7 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
     <head>
     <meta charset="UTF-8" />
     <style>
-      * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }}
+      * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: {FONT_FAMILY}; }}
       body {{
         background: transparent;
         display: flex;
@@ -344,6 +372,151 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
     components.html(html_code, height=440)
 
 
+def render_address_picker_map(default_address: str = "부산 부산진구 서전로 10"):
+    map_html = f"""
+    <!DOCTYPE html>
+    <html lang="ko">
+    <head>
+      <meta charset="UTF-8" />
+      <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      />
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+      <style>
+        * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: {FONT_FAMILY}; }}
+        body {{ background: transparent; }}
+        .picker-wrap {{
+          border: 1px solid #CBD5E1;
+          border-radius: 12px;
+          padding: 10px;
+          background: #F8FAFC;
+        }}
+        #addr-map {{
+          width: 100%;
+          height: 240px;
+          border-radius: 10px;
+          border: 1px solid #E2E8F0;
+          z-index: 1;
+        }}
+        .addr-bar {{
+          margin-top: 8px;
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }}
+        .addr-preview {{
+          font-size: 12.5px;
+          color: #0F172A;
+          background: #FFFFFF;
+          border: 1px solid #E2E8F0;
+          border-radius: 8px;
+          padding: 6px 10px;
+          flex: 1;
+          min-width: 180px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }}
+        .apply-btn {{
+          background: #2563EB;
+          color: #FFFFFF;
+          border: none;
+          border-radius: 8px;
+          padding: 7px 12px;
+          font-size: 12.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }}
+        .apply-btn:hover {{
+          background: #1D4ED8;
+        }}
+      </style>
+    </head>
+    <body>
+      <div class="picker-wrap">
+        <div id="addr-map"></div>
+        <div class="addr-bar">
+          <div id="picked-addr-text" class="addr-preview">
+            지도를 클릭해 위치를 선택하세요 (현재: {default_address})
+          </div>
+          <button id="send-addr-btn" class="apply-btn" type="button">
+            이 주소로 적용
+          </button>
+        </div>
+      </div>
+
+      <script>
+        const initialLat = 35.1578;
+        const initialLng = 129.0592;
+        let selectedAddress = {json.dumps(default_address, ensure_ascii=False)};
+
+        const map = L.map("addr-map").setView([initialLat, initialLng], 14);
+        L.tileLayer("https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png", {{
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap"
+        }}).addTo(map);
+
+        let marker = L.marker([initialLat, initialLng], {{ draggable: true }}).addTo(map);
+
+        async function reverseGeocode(lat, lng) {{
+          const textEl = document.getElementById("picked-addr-text");
+          textEl.innerText = "주소를 불러오는 중...";
+          try {{
+            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${{lat}}&lon=${{lng}}&accept-language=ko`;
+            const res = await fetch(url, {{
+              headers: {{ "Accept": "application/json" }}
+            }});
+            const data = await res.json();
+            const addr = data.display_name || `${{lat.toFixed(5)}}, ${{lng.toFixed(5)}}`;
+            selectedAddress = addr;
+            textEl.innerText = addr;
+          }} catch (err) {{
+            selectedAddress = `위도 ${{lat.toFixed(5)}}, 경도 ${{lng.toFixed(5)}}`;
+            textEl.innerText = selectedAddress;
+          }}
+        }}
+
+        map.on("click", (e) => {{
+          marker.setLatLng(e.latlng);
+          reverseGeocode(e.latlng.lat, e.latlng.lng);
+        }});
+
+        marker.on("dragend", () => {{
+          const pos = marker.getLatLng();
+          reverseGeocode(pos.lat, pos.lng);
+        }});
+
+        document.getElementById("send-addr-btn").addEventListener("click", () => {{
+          try {{
+            const doc = window.parent.document;
+            const inputs = Array.from(doc.querySelectorAll('input[type="text"]'));
+            const targetInput = inputs.find((el) =>
+              el.placeholder && el.placeholder.includes("부산 부산진구 서전로 10")
+            );
+            if (targetInput) {{
+              const nativeSetter = Object.getOwnPropertyDescriptor(
+                window.parent.HTMLInputElement.prototype,
+                "value"
+              ).set;
+              nativeSetter.call(targetInput, selectedAddress);
+              targetInput.dispatchEvent(new Event("input", {{ bubbles: true }}));
+              targetInput.dispatchEvent(new Event("change", {{ bubbles: true }}));
+            }}
+            const buttons = Array.from(doc.querySelectorAll("button"));
+            const applyBtn = buttons.find((b) => b.innerText && b.innerText.trim() === "주소 적용");
+            if (applyBtn) applyBtn.click();
+          }} catch (e) {{}}
+        }});
+      </script>
+    </body>
+    </html>
+    """
+    components.html(map_html, height=305)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def ask_gemini_for_restaurants(address_text: str, category_name: str, type_name: str, headcount: int, api_key: str):
     """입력한 주소와 당첨된 음식 종류를 바탕으로 해당 음식의 '전문점'만 추천합니다."""
@@ -367,6 +540,7 @@ def ask_gemini_for_restaurants(address_text: str, category_name: str, type_name:
 
 
 st.set_page_config(page_title="오늘 뭐 먹지? 음식 룰렛", layout="wide")
+st.markdown(FONT_CSS, unsafe_allow_html=True)
 st.markdown("<h1 style='text-align: center;'>오늘 뭐 먹지? 음식 종류 룰렛</h1>", unsafe_allow_html=True)
 st.markdown(
     "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 룰렛 중앙의 <b>돌리기</b> 버튼을 눌러보세요! 위쪽 노란 화살표(▼)가 가리키는 칸이 선택됩니다.</p>",
@@ -378,6 +552,10 @@ if "active_category" not in st.session_state:
     st.session_state.active_category = "한식"
 if "selected_submenus" not in st.session_state:
     st.session_state.selected_submenus = {cat: [] for cat in MAIN_CATEGORIES}
+if "custom_menus" not in st.session_state:
+    st.session_state.custom_menus = []
+if "selected_custom_menus" not in st.session_state:
+    st.session_state.selected_custom_menus = []
 if "spin_count" not in st.session_state:
     st.session_state.spin_count = 0
 if "last_result" not in st.session_state:
@@ -444,6 +622,10 @@ with left_col:
         with addr_c2:
             addr_saved = st.form_submit_button("주소 적용", use_container_width=True)
 
+    show_map = st.checkbox("🗺️ 지도로 위치 찍어서 주소 찾기", value=True)
+    if show_map:
+        render_address_picker_map(st.session_state.user_address)
+
     if addr_saved:
         if addr_input.strip():
             st.session_state.user_address = addr_input.strip()
@@ -457,32 +639,127 @@ with left_col:
 
     headcount = st.number_input("식사 인원수 (명)", min_value=1, max_value=20, value=2, step=1)
 
+    st.markdown("**원하는 음식 직접 추가**")
+    with st.form(key="custom_menu_form", clear_on_submit=True):
+        c_cat_col, c_name_col, c_btn_col = st.columns([1.1, 2.1, 1.0])
+        with c_cat_col:
+            custom_cat = st.selectbox("분류", MAIN_CATEGORIES, label_visibility="collapsed")
+        with c_name_col:
+            custom_name = st.text_input(
+                "음식 이름 직접 입력",
+                placeholder="예: 쌀국수, 타코, 닭갈비, 마라탕면...",
+                label_visibility="collapsed",
+            )
+        with c_btn_col:
+            custom_add = st.form_submit_button("+ 룰렛에 추가", use_container_width=True)
+
+    if custom_add:
+        cleaned_name = custom_name.strip()
+        if not cleaned_name:
+            st.warning("추가할 음식 이름을 입력해 주세요.")
+        else:
+            existing_names = {m["menu"] for cat in MAIN_CATEGORIES for m in SUBMENU_CATALOG[cat]} | {
+                m["menu"] for m in st.session_state.custom_menus
+            }
+            if cleaned_name in existing_names:
+                for m in st.session_state.custom_menus:
+                    if m["menu"] == cleaned_name:
+                        key_id = f"{m['category']}::{m['menu']}"
+                        if key_id not in st.session_state.selected_custom_menus:
+                            st.session_state.selected_custom_menus.append(key_id)
+                        st.session_state[f"cust_chk_{key_id}"] = True
+                for cat in MAIN_CATEGORIES:
+                    for item in SUBMENU_CATALOG[cat]:
+                        if item["menu"] == cleaned_name:
+                            if cleaned_name not in st.session_state.selected_submenus[cat]:
+                                st.session_state.selected_submenus[cat].append(cleaned_name)
+                            st.session_state[f"sub_{cat}_{cleaned_name}"] = True
+                st.session_state.last_result = None
+                st.rerun()
+            else:
+                new_item = {
+                    "category": custom_cat,
+                    "menu": cleaned_name,
+                    "svg": get_menu_svg(cleaned_name, 38),
+                }
+                st.session_state.custom_menus.append(new_item)
+                key_id = f"{custom_cat}::{cleaned_name}"
+                st.session_state.selected_custom_menus.append(key_id)
+                st.session_state[f"cust_chk_{key_id}"] = True
+                st.session_state.last_result = None
+                st.rerun()
+
+    if st.session_state.custom_menus:
+        st.caption("직접 추가한 음식 목록 (체크 시 룰렛에 포함)")
+        updated_custom_selected = []
+        for idx, c_item in enumerate(st.session_state.custom_menus):
+            key_id = f"{c_item['category']}::{c_item['menu']}"
+            chk_key = f"cust_chk_{key_id}"
+            if chk_key not in st.session_state:
+                st.session_state[chk_key] = key_id in st.session_state.selected_custom_menus
+
+            r_c1, r_c2 = st.columns([4.0, 1.0])
+            with r_c1:
+                is_checked = st.checkbox(
+                    f"[{c_item['category']}] {c_item['menu']} (직접 추가)",
+                    key=chk_key,
+                )
+                if is_checked:
+                    updated_custom_selected.append(key_id)
+            with r_c2:
+                if st.button("삭제", key=f"cust_del_{idx}_{key_id}", use_container_width=True):
+                    st.session_state.custom_menus.pop(idx)
+                    st.session_state.selected_custom_menus = [
+                        k for k in st.session_state.selected_custom_menus if k != key_id
+                    ]
+                    st.session_state.pop(chk_key, None)
+                    st.session_state.last_result = None
+                    st.rerun()
+        st.session_state.selected_custom_menus = updated_custom_selected
+
     all_40_items = [
         {"category": cat, **item}
         for cat in MAIN_CATEGORIES
         for item in SUBMENU_CATALOG[cat]
+    ]
+    all_searchable_items = all_40_items + [
+        {"category": c["category"], "menu": c["menu"], "svg": c["svg"], "is_custom": True}
+        for c in st.session_state.custom_menus
     ]
 
     st.markdown("**빠른 룰렛 채우기**")
     q_col1, q_col2 = st.columns(2)
     with q_col1:
         if st.button("🎲 랜덤으로 8개 채우기", use_container_width=True):
-            picked = random.sample(all_40_items, 8)
+            sample_pool = all_searchable_items if len(all_searchable_items) >= 8 else all_40_items
+            picked = random.sample(sample_pool, 8)
             new_sel = {cat: [] for cat in MAIN_CATEGORIES}
+            new_custom_sel = []
             for p in picked:
-                new_sel[p["category"]].append(p["menu"])
+                if p.get("is_custom"):
+                    new_custom_sel.append(f"{p['category']}::{p['menu']}")
+                else:
+                    new_sel[p["category"]].append(p["menu"])
             st.session_state.selected_submenus = new_sel
+            st.session_state.selected_custom_menus = new_custom_sel
             for cat in MAIN_CATEGORIES:
                 for item in SUBMENU_CATALOG[cat]:
                     st.session_state[f"sub_{cat}_{item['menu']}"] = item["menu"] in new_sel[cat]
+            for c in st.session_state.custom_menus:
+                kid = f"{c['category']}::{c['menu']}"
+                st.session_state[f"cust_chk_{kid}"] = kid in new_custom_sel
             st.session_state.last_result = None
             st.rerun()
     with q_col2:
         if st.button("🗑️ 룰렛 비우기", use_container_width=True):
             st.session_state.selected_submenus = {cat: [] for cat in MAIN_CATEGORIES}
+            st.session_state.selected_custom_menus = []
             for cat in MAIN_CATEGORIES:
                 for item in SUBMENU_CATALOG[cat]:
                     st.session_state[f"sub_{cat}_{item['menu']}"] = False
+            for c in st.session_state.custom_menus:
+                kid = f"{c['category']}::{c['menu']}"
+                st.session_state[f"cust_chk_{kid}"] = False
             st.session_state.last_result = None
             st.rerun()
 
@@ -496,14 +773,18 @@ with left_col:
     if search_query:
         matched_search = [
             m
-            for m in all_40_items
+            for m in all_searchable_items
             if (search_query.lower() in m["menu"].lower()) or (search_query.lower() in m["category"].lower())
         ]
         if matched_search:
             st.caption(f"검색 결과 {len(matched_search)}종")
             s_cols = st.columns(2)
             for idx, m in enumerate(matched_search[:8]):
-                in_wheel = m["menu"] in st.session_state.selected_submenus.get(m["category"], [])
+                if m.get("is_custom"):
+                    kid = f"{m['category']}::{m['menu']}"
+                    in_wheel = kid in st.session_state.selected_custom_menus
+                else:
+                    in_wheel = m["menu"] in st.session_state.selected_submenus.get(m["category"], [])
                 with s_cols[idx % 2]:
                     st.markdown(
                         f"<div style='display:flex; align-items:center; gap:6px; margin-bottom:4px;'>"
@@ -514,17 +795,26 @@ with left_col:
                     )
                     btn_txt = "✓ 담김" if in_wheel else "+ 담기"
                     if st.button(btn_txt, key=f"srch_{m['category']}_{m['menu']}", use_container_width=True):
-                        cat_list = st.session_state.selected_submenus[m["category"]]
-                        if m["menu"] in cat_list:
-                            cat_list.remove(m["menu"])
-                            st.session_state[f"sub_{m['category']}_{m['menu']}"] = False
+                        if m.get("is_custom"):
+                            kid = f"{m['category']}::{m['menu']}"
+                            if kid in st.session_state.selected_custom_menus:
+                                st.session_state.selected_custom_menus.remove(kid)
+                                st.session_state[f"cust_chk_{kid}"] = False
+                            else:
+                                st.session_state.selected_custom_menus.append(kid)
+                                st.session_state[f"cust_chk_{kid}"] = True
                         else:
-                            cat_list.append(m["menu"])
-                            st.session_state[f"sub_{m['category']}_{m['menu']}"] = True
+                            cat_list = st.session_state.selected_submenus[m["category"]]
+                            if m["menu"] in cat_list:
+                                cat_list.remove(m["menu"])
+                                st.session_state[f"sub_{m['category']}_{m['menu']}"] = False
+                            else:
+                                cat_list.append(m["menu"])
+                                st.session_state[f"sub_{m['category']}_{m['menu']}"] = True
                         st.session_state.last_result = None
                         st.rerun()
         else:
-            st.caption("검색어와 일치하는 음식 종류가 없습니다.")
+            st.caption("검색어와 일치하는 음식 종류가 없습니다. 위의 '원하는 음식 직접 추가'로 바로 넣어보세요.")
 
     st.markdown("**카테고리 선택 (카테고리당 10종)**")
     cat_cols = st.columns(4)
@@ -599,6 +889,18 @@ with left_col:
                     }
                 )
 
+    selected_custom_set = set(st.session_state.selected_custom_menus)
+    for c_item in st.session_state.custom_menus:
+        kid = f"{c_item['category']}::{c_item['menu']}"
+        if kid in selected_custom_set:
+            candidates.append(
+                {
+                    "name": c_item["menu"],
+                    "category": c_item["category"],
+                    "svg": c_item["svg"],
+                }
+            )
+
     if st.session_state.last_result:
         prev_names = [c["name"] for c in st.session_state.last_result["candidates"]]
         curr_names = [c["name"] for c in candidates]
@@ -613,7 +915,7 @@ with left_col:
     )
 
     if not candidates:
-        st.warning("룰렛이 비어 있습니다. 음식 종류를 체크하거나 검색·랜덤 채우기로 담아주세요.")
+        st.warning("룰렛이 비어 있습니다. 음식 종류를 체크하거나 직접 추가·검색·랜덤 채우기로 담아주세요.")
     else:
         st.info(f"현재 룰렛에 **{len(candidates)}종**이 담겨 있습니다: " + ", ".join([c["name"] for c in candidates]))
 
@@ -657,31 +959,34 @@ with right_col:
         disabled=(len(candidates) == 0),
         key="center_wheel_hidden_trigger",
     )
-    st.markdown(
+
+    components.html(
         """
         <script>
           (function() {
             const hideTrigger = () => {
-              const btns = Array.from(document.querySelectorAll("button"));
-              for (const b of btns) {
-                if (b.innerText && b.innerText.trim() === "중앙룰렛트리거") {
-                  const box = b.closest('[data-testid="stElementContainer"]') || b.parentElement;
-                  if (box) {
-                    box.style.setProperty("display", "none", "important");
-                    box.style.setProperty("height", "0px", "important");
-                    box.style.setProperty("margin", "0px", "important");
-                    box.style.setProperty("padding", "0px", "important");
+              try {
+                const btns = Array.from(window.parent.document.querySelectorAll("button"));
+                for (const b of btns) {
+                  if (b.innerText && b.innerText.trim() === "중앙룰렛트리거") {
+                    const box = b.closest('[data-testid="stElementContainer"]') || b.parentElement;
+                    if (box) {
+                      box.style.setProperty("display", "none", "important");
+                      box.style.setProperty("height", "0px", "important");
+                      box.style.setProperty("margin", "0px", "important");
+                      box.style.setProperty("padding", "0px", "important");
+                    }
                   }
                 }
-              }
+              } catch (e) {}
             };
             hideTrigger();
-            setTimeout(hideTrigger, 200);
-            setTimeout(hideTrigger, 800);
+            setTimeout(hideTrigger, 150);
+            setTimeout(hideTrigger, 600);
           })();
         </script>
         """,
-        unsafe_allow_html=True,
+        height=0,
     )
 
     if center_trigger and candidates:
@@ -711,7 +1016,7 @@ with right_col:
             st.rerun()
 
         chosen = res["chosen"]
-        win_svg = chosen.get("svg") or MENU_TYPE_SVGS.get(chosen["name"], CATEGORY_SVGS[chosen["category"]])
+        win_svg = chosen.get("svg") or get_menu_svg(chosen["name"], 38)
 
         st.markdown(
             f"""
