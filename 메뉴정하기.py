@@ -134,8 +134,8 @@ def build_wheel_svg(items, highlight_idx=None):
         return f"""
         <svg width="380" height="380" viewBox="0 0 380 380">
             <circle cx="{cx}" cy="{cy}" r="{r}" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="8 6"/>
-            <text x="{cx}" y="112" fill="#64748B" font-size="14" font-weight="bold" text-anchor="middle">룰렛이 비어 있습니다</text>
-            <text x="{cx}" y="276" fill="#94A3B8" font-size="12" text-anchor="middle">음식 종류를 담고 아래 '룰렛 돌리기!' 클릭</text>
+            <text x="{cx}" y="122" fill="#64748B" font-size="14" font-weight="bold" text-anchor="middle">룰렛이 비어 있습니다</text>
+            <text x="{cx}" y="276" fill="#94A3B8" font-size="12" text-anchor="middle">음식 종류를 담고 중앙 '돌리기' 클릭</text>
         </svg>
         """
 
@@ -242,13 +242,13 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 10px 0;
+        padding: 16px 0 6px 0;
         user-select: none;
       }}
       .wheel-stage {{
         position: relative;
-        width: 446px;
-        height: 400px;
+        width: 410px;
+        height: 415px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -260,43 +260,59 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
         border-radius: 50%;
         box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28);
         background: #ffffff;
+        margin-top: 16px;
       }}
       #wheel-rotator {{
         width: 380px;
         height: 380px;
         transform-origin: 190px 190px;
       }}
-      .center-badge {{
+      .center-spin-btn {{
         position: absolute;
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
-        width: 92px;
-        height: 92px;
+        width: 94px;
+        height: 94px;
         border-radius: 50%;
         border: 4px solid #1D4ED8;
         background: radial-gradient(circle at 32% 28%, #60A5FA 0%, #2563EB 65%, #1D4ED8 100%);
         color: #FFFFFF;
         font-size: 15px;
         font-weight: 800;
+        cursor: pointer;
         box-shadow: 0 8px 20px rgba(37, 99, 235, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.45);
+        transition: transform 0.14s ease, filter 0.14s ease;
         z-index: 20;
         display: flex;
         align-items: center;
         justify-content: center;
       }}
-      /* 다크/라이트 배경 어디서나 확실히 보이는 밝은 노랑-주황 화살표 포인터 */
-      .right-pointer {{
+      .center-spin-btn:hover:not(:disabled) {{
+        transform: translate(-50%, -50%) scale(1.05);
+        filter: brightness(1.06);
+      }}
+      .center-spin-btn:active:not(:disabled) {{
+        transform: translate(-50%, -50%) scale(0.96);
+      }}
+      .center-spin-btn:disabled {{
+        background: #94A3B8;
+        border-color: #64748B;
+        cursor: not-allowed;
+        opacity: 0.85;
+      }}
+      /* 위쪽(12시 방향)에 위치한 밝은 노란 화살표 포인터 */
+      .top-pointer {{
         position: absolute;
-        right: 4px;
-        top: 50%;
-        transform: translateY(-50%);
+        top: 2px;
+        left: 50%;
+        transform: translateX(-50%);
         width: 0;
         height: 0;
-        border-top: 16px solid transparent;
-        border-bottom: 16px solid transparent;
-        border-right: 30px solid #FACC15;
-        filter: drop-shadow(0 0 3px #FFFFFF) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+        border-left: 16px solid transparent;
+        border-right: 16px solid transparent;
+        border-top: 30px solid #FACC15;
+        filter: drop-shadow(0 0 3px #FFFFFF) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
         z-index: 25;
       }}
     </style>
@@ -304,17 +320,29 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
     </head>
     <body>
       <div class="wheel-stage">
+        <div class="top-pointer" title="선택 위치"></div>
         <div class="wheel-frame">
           <div id="wheel-rotator">{svg_html}</div>
-          <div class="center-badge">돌리기</div>
+          <button id="center-spin-trigger" class="center-spin-btn" type="button" {"disabled" if disabled else ""}>돌리기</button>
         </div>
-        <div class="right-pointer" title="선택 위치"></div>
       </div>
+      <script>
+        const btn = document.getElementById("center-spin-trigger");
+        if (btn && !btn.disabled) {{
+          btn.addEventListener("click", () => {{
+            try {{
+              const buttons = Array.from(window.parent.document.querySelectorAll("button"));
+              const target = buttons.find((b) => b.innerText && b.innerText.includes("중앙룰렛트리거"));
+              if (target) target.click();
+            }} catch (e) {{}}
+          }});
+        }}
+      </script>
       {scroll_js}
     </body>
     </html>
     """
-    components.html(html_code, height=420)
+    components.html(html_code, height=440)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -342,7 +370,7 @@ def ask_gemini_for_restaurants(address_text: str, category_name: str, type_name:
 st.set_page_config(page_title="오늘 뭐 먹지? 음식 룰렛", layout="wide")
 st.markdown("<h1 style='text-align: center;'>오늘 뭐 먹지? 음식 종류 룰렛</h1>", unsafe_allow_html=True)
 st.markdown(
-    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 <b>룰렛 돌리기!</b> 버튼을 눌러보세요! 오른쪽 노란 화살표(◀)가 가리키는 칸이 선택됩니다.</p>",
+    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 룰렛 중앙의 <b>돌리기</b> 버튼을 눌러보세요! 위쪽 노란 화살표(▼)가 가리키는 칸이 선택됩니다.</p>",
     unsafe_allow_html=True,
 )
 st.divider()
@@ -394,6 +422,9 @@ st.markdown(
         align-items: center;
         gap: 10px;
         margin-bottom: 6px;
+    }
+    /* 중앙 원형 돌리기 버튼과 연동되는 숨김 트리거 버튼 */
+    div.stButton > button[kind="secondary"][data-testid="stBaseButton-secondary"] {
     }
     </style>
     """,
@@ -599,7 +630,7 @@ with right_col:
                 오늘의 식사 결정
             </span>
             <h2 style="margin:6px 0 2px 0; font-size:30px; font-weight:900;">음식 룰렛</h2>
-            <p style="margin:0; font-size:14px; color:gray;">룰렛 오른쪽 <b>노란 화살표(◀)</b>가 가리키는 메뉴가 선택됩니다</p>
+            <p style="margin:0; font-size:14px; color:gray;">룰렛 중앙의 <b>돌리기</b> 버튼을 누르면 위쪽 노란 화살표(▼) 위치가 선택됩니다</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -625,20 +656,33 @@ with right_col:
         key_suffix="main",
     )
 
-    spin_btn_clicked = st.button(
-        "🎯 룰렛 돌리기!",
-        type="primary",
-        use_container_width=True,
+    # 중앙 원형 '돌리기' 버튼 클릭 시 연동되는 트리거 버튼(iframe 샌드박스 제한 대비)
+    center_trigger = st.button(
+        "중앙룰렛트리거",
         disabled=(len(candidates) == 0),
-        key="cloud_safe_spin_btn",
+        key="center_wheel_hidden_trigger",
+    )
+    st.markdown(
+        """
+        <script>
+          (function() {
+            const buttons = Array.from(document.querySelectorAll("button"));
+            const trg = buttons.find((b) => b.innerText && b.innerText.includes("중앙룰렛트리거"));
+            if (trg && trg.parentElement) {
+              trg.parentElement.style.display = "none";
+            }
+          })();
+        </script>
+        """,
+        unsafe_allow_html=True,
     )
 
-    if spin_btn_clicked and candidates:
+    if center_trigger and candidates:
         chosen_idx = random.randrange(len(candidates))
         slice_angle = 360.0 / len(candidates)
         center_angle_from_top = chosen_idx * slice_angle + slice_angle / 2.0
-        # 12시(0도) 기준 시계방향으로 회전할 때, center_angle_from_top 위치의 칸이 3시(90도) 포인터에 오도록 계산
-        final_angle = 360.0 * 6 + (90.0 - center_angle_from_top)
+        # 12시(0도) 기준 시계방향으로 회전할 때, center_angle_from_top 위치의 칸이 12시(0도) 포인터에 오도록 계산
+        final_angle = 360.0 * 6 - center_angle_from_top
 
         st.session_state.spin_count += 1
         st.session_state.last_result = {
@@ -668,7 +712,7 @@ with right_col:
             <div style="display:flex; align-items:center; gap:12px; background:#ECFDF5; border:1.5px solid #10B981; border-radius:12px; padding:12px 14px; margin-bottom:10px;">
                 {win_svg}
                 <div>
-                    <div style="font-size:12.5px; color:#047857; font-weight:700;">노란 화살표(◀) 선택 메뉴 ({res['headcount']}명 · {res['address']})</div>
+                    <div style="font-size:12.5px; color:#047857; font-weight:700;">위쪽 노란 화살표(▼) 선택 메뉴 ({res['headcount']}명 · {res['address']})</div>
                     <div style="font-size:18px; color:#064E3B; font-weight:800;">[{chosen['category']}] {chosen['name']}</div>
                 </div>
             </div>
