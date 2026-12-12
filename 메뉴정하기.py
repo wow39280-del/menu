@@ -301,7 +301,6 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
         cursor: not-allowed;
         opacity: 0.85;
       }}
-      /* 위쪽(12시 방향)에 위치한 밝은 노란 화살표 포인터 */
       .top-pointer {{
         position: absolute;
         top: 2px;
@@ -332,7 +331,7 @@ def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0
           btn.addEventListener("click", () => {{
             try {{
               const buttons = Array.from(window.parent.document.querySelectorAll("button"));
-              const target = buttons.find((b) => b.innerText && b.innerText.includes("중앙룰렛트리거"));
+              const target = buttons.find((b) => b.innerText && b.innerText.trim() === "중앙룰렛트리거");
               if (target) target.click();
             }} catch (e) {{}}
           }});
@@ -422,9 +421,6 @@ st.markdown(
         align-items: center;
         gap: 10px;
         margin-bottom: 6px;
-    }
-    /* 중앙 원형 돌리기 버튼과 연동되는 숨김 트리거 버튼 */
-    div.stButton > button[kind="secondary"][data-testid="stBaseButton-secondary"] {
     }
     </style>
     """,
@@ -656,7 +652,6 @@ with right_col:
         key_suffix="main",
     )
 
-    # 중앙 원형 '돌리기' 버튼 클릭 시 연동되는 트리거 버튼(iframe 샌드박스 제한 대비)
     center_trigger = st.button(
         "중앙룰렛트리거",
         disabled=(len(candidates) == 0),
@@ -666,11 +661,23 @@ with right_col:
         """
         <script>
           (function() {
-            const buttons = Array.from(document.querySelectorAll("button"));
-            const trg = buttons.find((b) => b.innerText && b.innerText.includes("중앙룰렛트리거"));
-            if (trg && trg.parentElement) {
-              trg.parentElement.style.display = "none";
-            }
+            const hideTrigger = () => {
+              const btns = Array.from(document.querySelectorAll("button"));
+              for (const b of btns) {
+                if (b.innerText && b.innerText.trim() === "중앙룰렛트리거") {
+                  const box = b.closest('[data-testid="stElementContainer"]') || b.parentElement;
+                  if (box) {
+                    box.style.setProperty("display", "none", "important");
+                    box.style.setProperty("height", "0px", "important");
+                    box.style.setProperty("margin", "0px", "important");
+                    box.style.setProperty("padding", "0px", "important");
+                  }
+                }
+              }
+            };
+            hideTrigger();
+            setTimeout(hideTrigger, 200);
+            setTimeout(hideTrigger, 800);
           })();
         </script>
         """,
@@ -681,7 +688,6 @@ with right_col:
         chosen_idx = random.randrange(len(candidates))
         slice_angle = 360.0 / len(candidates)
         center_angle_from_top = chosen_idx * slice_angle + slice_angle / 2.0
-        # 12시(0도) 기준 시계방향으로 회전할 때, center_angle_from_top 위치의 칸이 12시(0도) 포인터에 오도록 계산
         final_angle = 360.0 * 6 - center_angle_from_top
 
         st.session_state.spin_count += 1
