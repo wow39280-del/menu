@@ -66,7 +66,6 @@ def wrap_svg(bg: str, body: str, size: int = 38) -> str:
     )
 
 
-# 룰렛 칸 내부에 넣기 위한 순수 SVG 내부 도형 (<g>용)
 MENU_INNER_GRAPHICS = {
     "국밥": ('#F8FAFC', '<path d="M16 35 H48 L44 48 H20 Z" fill="#E2E8F0" stroke="#1E293B" stroke-width="2.6"/><ellipse cx="32" cy="31" rx="15" ry="6" fill="#FFF" stroke="#1E293B" stroke-width="2.4"/><circle cx="32" cy="31" r="4" fill="#FB7185"/>'),
     "찌개": ('#FEE2E2', '<path d="M16 35 H48 L44 48 H20 Z" fill="#EF4444" stroke="#1E293B" stroke-width="2.6"/><ellipse cx="32" cy="31" rx="15" ry="6" fill="#FCA5A5" stroke="#1E293B" stroke-width="2.4"/><circle cx="28" cy="31" r="2.5" fill="#FACC15"/><circle cx="36" cy="31" r="2.5" fill="#22C55E"/>'),
@@ -129,8 +128,8 @@ SUBMENU_CATALOG = {
 }
 
 
-def build_wheel_svg(items):
-    cx, cy, r = 190, 190, 186
+def build_wheel_svg(items, highlight_idx=None):
+    cx, cy, r = 190, 190, 184
     if not items:
         return f"""
         <svg width="380" height="380" viewBox="0 0 380 380">
@@ -158,8 +157,12 @@ def build_wheel_svg(items):
         large_arc = 1 if slice_angle > 180 else 0
         color = palette[i % len(palette)]
 
+        is_win = (highlight_idx is not None and i == highlight_idx)
+        stroke_col = "#FACC15" if is_win else "rgba(255,255,255,0.35)"
+        stroke_w = "4" if is_win else "1.5"
+
         d = f"M {cx} {cy} L {x1:.2f} {y1:.2f} A {r} {r} 0 {large_arc} 1 {x2:.2f} {y2:.2f} Z"
-        parts.append(f'<path d="{d}" fill="{color}" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>')
+        parts.append(f'<path d="{d}" fill="{color}" stroke="{stroke_col}" stroke-width="{stroke_w}"/>')
 
         mid_deg = (start_deg + end_deg) / 2.0
         mid_rad = math.radians(mid_deg)
@@ -181,18 +184,18 @@ def build_wheel_svg(items):
             f'    <circle cx="32" cy="32" r="29" fill="{bg_c}" stroke="rgba(15,23,42,0.18)" stroke-width="2"/>'
             f'    {inner_body}'
             f'  </g>'
-            f'  <text x="0" y="19" fill="#FFFFFF" font-size="11.5" font-weight="700" '
+            f'  <text x="0" y="19" fill="#FFFFFF" font-size="11.5" font-weight="800" '
             f'        text-anchor="middle" dominant-baseline="middle" '
-            f'        style="text-shadow: 0 1px 2px rgba(15,23,42,0.55);">{label}</text>'
+            f'        style="text-shadow: 0 1px 3px rgba(15,23,42,0.75);">{label}</text>'
             f'</g>'
         )
 
     return f'<svg width="380" height="380" viewBox="0 0 380 380">{"".join(parts)}</svg>'
 
 
-def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scroll_to=False, key_suffix="0"):
+def render_center_roulette(items, highlight_idx=None, spin_id=0, final_angle=0.0, animate=False, scroll_to=False, key_suffix="0"):
     disabled = len(items) == 0
-    svg_html = build_wheel_svg(items)
+    svg_html = build_wheel_svg(items, highlight_idx=highlight_idx)
     anim_css = ""
     if animate and not disabled:
         anim_name = f"spinWheel_{spin_id}_{key_suffix}"
@@ -244,7 +247,7 @@ def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scr
       }}
       .wheel-stage {{
         position: relative;
-        width: 440px;
+        width: 446px;
         height: 400px;
         display: flex;
         align-items: center;
@@ -255,7 +258,7 @@ def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scr
         width: 380px;
         height: 380px;
         border-radius: 50%;
-        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28);
         background: #ffffff;
       }}
       #wheel-rotator {{
@@ -274,24 +277,26 @@ def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scr
         border: 4px solid #1D4ED8;
         background: radial-gradient(circle at 32% 28%, #60A5FA 0%, #2563EB 65%, #1D4ED8 100%);
         color: #FFFFFF;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 800;
-        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35), inset 0 2px 6px rgba(255, 255, 255, 0.45);
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.45);
         z-index: 20;
         display: flex;
         align-items: center;
         justify-content: center;
       }}
+      /* 다크/라이트 배경 어디서나 확실히 보이는 밝은 노랑-주황 화살표 포인터 */
       .right-pointer {{
         position: absolute;
-        right: 6px;
+        right: 4px;
         top: 50%;
         transform: translateY(-50%);
         width: 0;
         height: 0;
-        border-top: 15px solid transparent;
-        border-bottom: 15px solid transparent;
-        border-right: 26px solid #0F172A;
+        border-top: 16px solid transparent;
+        border-bottom: 16px solid transparent;
+        border-right: 30px solid #FACC15;
+        filter: drop-shadow(0 0 3px #FFFFFF) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
         z-index: 25;
       }}
     </style>
@@ -301,9 +306,9 @@ def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scr
       <div class="wheel-stage">
         <div class="wheel-frame">
           <div id="wheel-rotator">{svg_html}</div>
-          <div class="center-badge">룰렛</div>
+          <div class="center-badge">돌리기</div>
         </div>
-        <div class="right-pointer"></div>
+        <div class="right-pointer" title="선택 위치"></div>
       </div>
       {scroll_js}
     </body>
@@ -337,7 +342,7 @@ def ask_gemini_for_restaurants(address_text: str, category_name: str, type_name:
 st.set_page_config(page_title="오늘 뭐 먹지? 음식 룰렛", layout="wide")
 st.markdown("<h1 style='text-align: center;'>오늘 뭐 먹지? 음식 종류 룰렛</h1>", unsafe_allow_html=True)
 st.markdown(
-    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 <b>룰렛 돌리기!</b> 버튼을 눌러보세요!</p>",
+    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 <b>룰렛 돌리기!</b> 버튼을 눌러보세요! 오른쪽 노란 화살표(◀)가 가리키는 칸이 선택됩니다.</p>",
     unsafe_allow_html=True,
 )
 st.divider()
@@ -593,8 +598,8 @@ with right_col:
             <span style="display:inline-block; background:#EA580C; color:#FFF; font-size:12px; font-weight:700; padding:4px 14px; border-radius:999px;">
                 오늘의 식사 결정
             </span>
-            <h2 style="margin:6px 0 2px 0; font-size:30px; font-weight:900; color:#0F172A;">음식 룰렛</h2>
-            <p style="margin:0; font-size:14px; color:#475569;">아래 <b>룰렛 돌리기!</b> 버튼을 눌러 다음 식사를 정하세요</p>
+            <h2 style="margin:6px 0 2px 0; font-size:30px; font-weight:900;">음식 룰렛</h2>
+            <p style="margin:0; font-size:14px; color:gray;">룰렛 오른쪽 <b>노란 화살표(◀)</b>가 가리키는 메뉴가 선택됩니다</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -604,9 +609,15 @@ with right_col:
     init_final_angle = st.session_state.last_result["final_angle"] if st.session_state.last_result else 0.0
     init_spin_id = st.session_state.last_result["spin_id"] if st.session_state.last_result else 0
     just_spun = bool(st.session_state.pop("_just_spun", False))
+    win_idx_to_show = (
+        st.session_state.last_result["chosen_idx"]
+        if (st.session_state.last_result and not just_spun)
+        else None
+    )
 
     render_center_roulette(
         items=preview_items,
+        highlight_idx=win_idx_to_show,
         spin_id=init_spin_id,
         final_angle=init_final_angle,
         animate=just_spun,
@@ -626,6 +637,7 @@ with right_col:
         chosen_idx = random.randrange(len(candidates))
         slice_angle = 360.0 / len(candidates)
         center_angle_from_top = chosen_idx * slice_angle + slice_angle / 2.0
+        # 12시(0도) 기준 시계방향으로 회전할 때, center_angle_from_top 위치의 칸이 3시(90도) 포인터에 오도록 계산
         final_angle = 360.0 * 6 + (90.0 - center_angle_from_top)
 
         st.session_state.spin_count += 1
@@ -646,6 +658,7 @@ with right_col:
         if just_spun:
             with st.spinner("룰렛이 돌아가는 중..."):
                 time.sleep(3.2)
+            st.rerun()
 
         chosen = res["chosen"]
         win_svg = chosen.get("svg") or MENU_TYPE_SVGS.get(chosen["name"], CATEGORY_SVGS[chosen["category"]])
@@ -655,7 +668,7 @@ with right_col:
             <div style="display:flex; align-items:center; gap:12px; background:#ECFDF5; border:1.5px solid #10B981; border-radius:12px; padding:12px 14px; margin-bottom:10px;">
                 {win_svg}
                 <div>
-                    <div style="font-size:12.5px; color:#047857; font-weight:700;">오늘 정해진 음식 종류 ({res['headcount']}명 · {res['address']})</div>
+                    <div style="font-size:12.5px; color:#047857; font-weight:700;">노란 화살표(◀) 선택 메뉴 ({res['headcount']}명 · {res['address']})</div>
                     <div style="font-size:18px; color:#064E3B; font-weight:800;">[{chosen['category']}] {chosen['name']}</div>
                 </div>
             </div>
