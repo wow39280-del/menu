@@ -2,7 +2,6 @@ import json
 import math
 import os
 import random
-import tempfile
 import time
 import dotenv
 import streamlit as st
@@ -11,7 +10,23 @@ from google import genai
 
 dotenv.load_dotenv()
 
-GEMINI_KEY_DEFAULT = os.getenv("geminikey") or os.getenv("GEMINI_API_KEY") or ""
+
+def get_secret_or_env(key_name: str, default: str = "") -> str:
+    try:
+        if key_name in st.secrets:
+            val = str(st.secrets[key_name]).strip()
+            if val:
+                return val
+    except Exception:
+        pass
+    return (os.getenv(key_name) or default).strip()
+
+
+GEMINI_KEY_DEFAULT = (
+    get_secret_or_env("geminikey")
+    or get_secret_or_env("GEMINI_API_KEY")
+    or ""
+)
 MAIN_CATEGORIES = ["한식", "양식", "중식", "일식"]
 
 CATEGORY_SVGS = {
@@ -114,167 +129,6 @@ SUBMENU_CATALOG = {
 }
 
 
-@st.cache_resource
-def get_wheel_component():
-    """중앙 파란 '돌리기' 버튼이 달린 양방향 룰렛 컴포넌트를 생성합니다."""
-    comp_dir = os.path.join(tempfile.gettempdir(), "meal_roulette_center_btn_v1")
-    os.makedirs(comp_dir, exist_ok=True)
-    index_path = os.path.join(comp_dir, "index.html")
-    html_content = """<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="UTF-8" />
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
-  body {
-    background: transparent;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 12px 0;
-    user-select: none;
-  }
-  .wheel-stage {
-    position: relative;
-    width: 440px;
-    height: 400px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .wheel-frame {
-    position: relative;
-    width: 380px;
-    height: 380px;
-    border-radius: 50%;
-    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
-    background: #ffffff;
-  }
-  #wheel-rotator {
-    width: 380px;
-    height: 380px;
-    transform-origin: 190px 190px;
-  }
-  .center-spin-btn {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 96px;
-    height: 96px;
-    border-radius: 50%;
-    border: 4px solid #1D4ED8;
-    background: radial-gradient(circle at 32% 28%, #60A5FA 0%, #2563EB 65%, #1D4ED8 100%);
-    color: #FFFFFF;
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: -0.3px;
-    cursor: pointer;
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.42), inset 0 2px 6px rgba(255, 255, 255, 0.45);
-    transition: transform 0.15s ease, filter 0.15s ease;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .center-spin-btn:hover:not(:disabled) {
-    transform: translate(-50%, -50%) scale(1.06);
-    filter: brightness(1.06);
-  }
-  .center-spin-btn:active:not(:disabled) {
-    transform: translate(-50%, -50%) scale(0.96);
-  }
-  .center-spin-btn:disabled {
-    background: #94A3B8;
-    border-color: #64748B;
-    box-shadow: none;
-    cursor: not-allowed;
-    opacity: 0.85;
-  }
-  .right-pointer {
-    position: absolute;
-    right: 6px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 0;
-    height: 0;
-    border-top: 15px solid transparent;
-    border-bottom: 15px solid transparent;
-    border-right: 26px solid #0F172A;
-    filter: drop-shadow(-2px 3px 4px rgba(15, 23, 42, 0.25));
-    z-index: 25;
-  }
-</style>
-</head>
-<body>
-  <div class="wheel-stage" id="stage">
-    <div class="wheel-frame">
-      <div id="wheel-rotator"></div>
-      <button id="spin-btn" class="center-spin-btn" type="button">돌리기</button>
-    </div>
-    <div class="right-pointer"></div>
-  </div>
-
-<script>
-  function sendMsg(type, extra) {
-    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra), "*");
-  }
-  function setHeight() {
-    sendMsg("streamlit:setFrameHeight", { height: 425 });
-  }
-
-  let lastAnimKey = "";
-  const spinBtn = document.getElementById("spin-btn");
-  const rotator = document.getElementById("wheel-rotator");
-
-  spinBtn.addEventListener("click", () => {
-    if (spinBtn.disabled) return;
-    sendMsg("streamlit:setComponentValue", { value: Date.now() });
-  });
-
-  window.addEventListener("message", (event) => {
-    if (!event.data || event.data.type !== "streamlit:render") return;
-    const args = event.data.args || {};
-    rotator.innerHTML = args.svg_html || "";
-    spinBtn.disabled = !!args.disabled;
-    spinBtn.textContent = args.btn_text || "돌리기";
-
-    if (args.scroll_to) {
-      try {
-        const el = window.parent.document.getElementById("roulette-section");
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      } catch (e) {}
-    }
-
-    const animKey = String(args.spin_id || 0);
-    if (args.animate && animKey !== "0" && animKey !== lastAnimKey) {
-      lastAnimKey = animKey;
-      const targetDeg = Number(args.final_angle || 0);
-      rotator.style.transition = "none";
-      rotator.style.transform = "rotate(0deg)";
-      void rotator.offsetWidth;
-      rotator.style.transition = "transform 3.2s cubic-bezier(0.15, 0.85, 0.25, 1)";
-      rotator.style.transform = `rotate(${targetDeg}deg)`;
-    } else if (!args.animate) {
-      lastAnimKey = "";
-      rotator.style.transition = "none";
-      rotator.style.transform = "rotate(0deg)";
-    }
-    setHeight();
-  });
-
-  sendMsg("streamlit:componentReady", { apiVersion: 1 });
-  setHeight();
-</script>
-</body>
-</html>
-"""
-    with open(index_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
-    return components.declare_component("meal_roulette_center_btn_v1", path=comp_dir)
-
-
 def build_wheel_svg(items):
     cx, cy, r = 190, 190, 186
     if not items:
@@ -282,18 +136,16 @@ def build_wheel_svg(items):
         <svg width="380" height="380" viewBox="0 0 380 380">
             <circle cx="{cx}" cy="{cy}" r="{r}" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="8 6"/>
             <text x="{cx}" y="112" fill="#64748B" font-size="14" font-weight="bold" text-anchor="middle">룰렛이 비어 있습니다</text>
-            <text x="{cx}" y="276" fill="#94A3B8" font-size="12" text-anchor="middle">음식 종류를 담고 중앙 '돌리기' 클릭</text>
+            <text x="{cx}" y="276" fill="#94A3B8" font-size="12" text-anchor="middle">음식 종류를 담고 아래 '룰렛 돌리기!' 클릭</text>
         </svg>
         """
 
-    # 예시 이미지와 동일한 주황 / 보라 / 민트 / 초록 4색 순환 팔레트
     palette = ["#FF7438", "#A855F7", "#48D1CC", "#67B968"]
     n = len(items)
     slice_angle = 360.0 / n
     parts = []
 
     for i, item in enumerate(items):
-        # 0번 슬라이스가 -90도(12시)부터 시계 방향으로 배치
         start_deg = i * slice_angle - 90.0
         end_deg = (i + 1) * slice_angle - 90.0
         start_rad = math.radians(start_deg)
@@ -311,7 +163,6 @@ def build_wheel_svg(items):
 
         mid_deg = (start_deg + end_deg) / 2.0
         mid_rad = math.radians(mid_deg)
-        # 중앙 버튼(반지름 48)과 테두리(186) 사이 정중앙 위치에 아이콘 + 텍스트 배치
         icon_dist = 114.0
         ix = cx + icon_dist * math.cos(mid_rad)
         iy = cy + icon_dist * math.sin(mid_rad)
@@ -324,7 +175,6 @@ def build_wheel_svg(items):
         if len(label) > 6:
             label = label[:5] + "…"
 
-        # 슬라이스 바깥 방향이 위쪽이 되도록 회전 후, 위쪽에 아이콘(34px) + 바로 아래 작은 흰 글씨 배치
         parts.append(
             f'<g transform="translate({ix:.2f}, {iy:.2f}) rotate({rot_upright:.2f})">'
             f'  <g transform="translate(-18, -28) scale(0.56)">'
@@ -338,6 +188,128 @@ def build_wheel_svg(items):
         )
 
     return f'<svg width="380" height="380" viewBox="0 0 380 380">{"".join(parts)}</svg>'
+
+
+def render_center_roulette(items, spin_id=0, final_angle=0.0, animate=False, scroll_to=False, key_suffix="0"):
+    disabled = len(items) == 0
+    svg_html = build_wheel_svg(items)
+    anim_css = ""
+    if animate and not disabled:
+        anim_name = f"spinWheel_{spin_id}_{key_suffix}"
+        anim_css = f"""
+        <style>
+          @keyframes {anim_name} {{
+            0% {{ transform: rotate(0deg); }}
+            100% {{ transform: rotate({final_angle:.2f}deg); }}
+          }}
+          #wheel-rotator {{
+            animation: {anim_name} 3.2s cubic-bezier(0.15, 0.85, 0.25, 1) forwards;
+          }}
+        </style>
+        """
+    elif not disabled and final_angle != 0.0:
+        anim_css = f"""
+        <style>
+          #wheel-rotator {{
+            transform: rotate({final_angle:.2f}deg);
+          }}
+        </style>
+        """
+
+    scroll_js = ""
+    if scroll_to:
+        scroll_js = """
+        <script>
+          try {
+            const el = window.parent.document.getElementById("roulette-section");
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          } catch (e) {}
+        </script>
+        """
+
+    html_code = f"""
+    <!DOCTYPE html>
+    <html lang="ko">
+    <head>
+    <meta charset="UTF-8" />
+    <style>
+      * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }}
+      body {{
+        background: transparent;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 0;
+        user-select: none;
+      }}
+      .wheel-stage {{
+        position: relative;
+        width: 440px;
+        height: 400px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }}
+      .wheel-frame {{
+        position: relative;
+        width: 380px;
+        height: 380px;
+        border-radius: 50%;
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
+        background: #ffffff;
+      }}
+      #wheel-rotator {{
+        width: 380px;
+        height: 380px;
+        transform-origin: 190px 190px;
+      }}
+      .center-badge {{
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        border: 4px solid #1D4ED8;
+        background: radial-gradient(circle at 32% 28%, #60A5FA 0%, #2563EB 65%, #1D4ED8 100%);
+        color: #FFFFFF;
+        font-size: 14px;
+        font-weight: 800;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35), inset 0 2px 6px rgba(255, 255, 255, 0.45);
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }}
+      .right-pointer {{
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 0;
+        height: 0;
+        border-top: 15px solid transparent;
+        border-bottom: 15px solid transparent;
+        border-right: 26px solid #0F172A;
+        z-index: 25;
+      }}
+    </style>
+    {anim_css}
+    </head>
+    <body>
+      <div class="wheel-stage">
+        <div class="wheel-frame">
+          <div id="wheel-rotator">{svg_html}</div>
+          <div class="center-badge">룰렛</div>
+        </div>
+        <div class="right-pointer"></div>
+      </div>
+      {scroll_js}
+    </body>
+    </html>
+    """
+    components.html(html_code, height=420)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -365,7 +337,7 @@ def ask_gemini_for_restaurants(address_text: str, category_name: str, type_name:
 st.set_page_config(page_title="오늘 뭐 먹지? 음식 룰렛", layout="wide")
 st.markdown("<h1 style='text-align: center;'>오늘 뭐 먹지? 음식 종류 룰렛</h1>", unsafe_allow_html=True)
 st.markdown(
-    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 룰렛 중앙의 <b>돌리기</b> 버튼을 눌러보세요!</p>",
+    "<p style='text-align: center; color: gray;'>먹고 싶은 음식 종류를 담고 <b>룰렛 돌리기!</b> 버튼을 눌러보세요!</p>",
     unsafe_allow_html=True,
 )
 st.divider()
@@ -380,8 +352,6 @@ if "last_result" not in st.session_state:
     st.session_state.last_result = None
 if "user_address" not in st.session_state:
     st.session_state.user_address = "부산 부산진구 서전로 10"
-if "last_center_click" not in st.session_state:
-    st.session_state.last_center_click = None
 
 st.markdown(
     """
@@ -624,39 +594,37 @@ with right_col:
                 오늘의 식사 결정
             </span>
             <h2 style="margin:6px 0 2px 0; font-size:30px; font-weight:900; color:#0F172A;">음식 룰렛</h2>
-            <p style="margin:0; font-size:14px; color:#475569;">중앙의 <b>돌리기</b> 버튼을 눌러 다음 식사를 정하세요</p>
+            <p style="margin:0; font-size:14px; color:#475569;">아래 <b>룰렛 돌리기!</b> 버튼을 눌러 다음 식사를 정하세요</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    wheel_component = get_wheel_component()
-
-    # 이전 회전 상태가 있으면 그 각도를 유지하고, 새 클릭 시 새 각도 계산
     preview_items = st.session_state.last_result["candidates"] if st.session_state.last_result else candidates
-    wheel_svg_html = build_wheel_svg(preview_items)
-
-    # 첫 렌더링 시에는 animate=False로 정지된 룰렛 표시 후, 중앙 버튼 클릭 감지 시 회전 실행
     init_final_angle = st.session_state.last_result["final_angle"] if st.session_state.last_result else 0.0
     init_spin_id = st.session_state.last_result["spin_id"] if st.session_state.last_result else 0
     just_spun = bool(st.session_state.pop("_just_spun", False))
 
-    click_ts = wheel_component(
-        svg_html=wheel_svg_html,
-        disabled=(len(candidates) == 0),
-        btn_text="돌리기",
+    render_center_roulette(
+        items=preview_items,
+        spin_id=init_spin_id,
+        final_angle=init_final_angle,
         animate=just_spun,
         scroll_to=just_spun,
-        final_angle=init_final_angle,
-        spin_id=init_spin_id,
-        key="main_center_roulette",
+        key_suffix="main",
     )
 
-    if click_ts is not None and click_ts != st.session_state.last_center_click and candidates:
-        st.session_state.last_center_click = click_ts
+    spin_btn_clicked = st.button(
+        "🎯 룰렛 돌리기!",
+        type="primary",
+        use_container_width=True,
+        disabled=(len(candidates) == 0),
+        key="cloud_safe_spin_btn",
+    )
+
+    if spin_btn_clicked and candidates:
         chosen_idx = random.randrange(len(candidates))
         slice_angle = 360.0 / len(candidates)
-        # 오른쪽 포인터(3시 방향 = 0도, 12시 기준 시계방향 90도)에 정확히 멈추도록 계산
         center_angle_from_top = chosen_idx * slice_angle + slice_angle / 2.0
         final_angle = 360.0 * 6 + (90.0 - center_angle_from_top)
 
